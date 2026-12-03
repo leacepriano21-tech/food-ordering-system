@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Staff dashboard · Kusina Café</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/admin.css" />
+    <script type="module" src="/js/admin/admin-page.js"></script>
+  </head>
+  <body class="admin">
+    <header class="site-header site-header--admin">
+      <div class="container container--wide site-header__inner">
+        <a class="brand" href="/admin/">
+          <span class="brand__mark" aria-hidden="true">K</span>
+          <span>Kusina Café <span class="brand__tag">Staff</span></span>
+        </a>
+        <div class="user-menu" id="user-menu" hidden>
+          <span class="user-menu__name" id="user-name"></span>
+          <span class="badge" id="user-role"></span>
+          <button type="button" class="button button--ghost button--small" id="logout-button">Log out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container container--wide" id="main">
+      <p class="status-message" id="boot-status">Loading…</p>
+
+      <!-- Login -->
+      <section class="card login-card" id="login-view" hidden aria-labelledby="login-title">
+        <h1 id="login-title">Staff login</h1>
+        <form id="login-form" novalidate>
+          <div class="field">
+            <label for="username">Username</label>
+            <input id="username" name="username" autocomplete="username" required maxlength="50" />
+            <p class="field__error" data-error-for="username"></p>
+          </div>
+          <div class="field">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200" />
+            <p class="field__error" data-error-for="password"></p>
+          </div>
+          <p class="alert alert--error" id="login-error" role="alert" hidden></p>
+          <button type="submit" class="button button--primary button--block" id="login-button">Log in</button>
+        </form>
+        <p class="hint">Demo accounts for trying the dashboard are listed in the project README.</p>
+        <p class="hint"><a href="/">← Back to the customer site</a></p>
+      </section>
+
+      <!-- Dashboard -->
+      <section id="dashboard-view" hidden>
+        <div class="tabs" role="tablist" aria-label="Dashboard sections">
+          <button type="button" class="tab" role="tab" id="tab-orders" data-tab="orders" aria-controls="panel-orders" aria-selected="true">Orders</button>
+          <button type="button" class="tab" role="tab" id="tab-menu" data-tab="menu" aria-controls="panel-menu" aria-selected="false" tabindex="-1" data-requires-role="admin">Menu</button>
+          <button type="button" class="tab" role="tab" id="tab-sales" data-tab="sales" aria-controls="panel-sales" aria-selected="false" tabindex="-1" data-requires-role="admin">Sales</button>
+        </div>
+
+        <!-- Orders board -->
+        <section class="tab-panel" role="tabpanel" id="panel-orders" aria-labelledby="tab-orders">
+          <div class="panel-header">
+            <div>
+              <h1>Orders</h1>
+              <p class="muted" id="board-updated" aria-live="polite"></p>
+            </div>
+            <button type="button" class="button button--ghost" id="board-refresh">Refresh now</button>
+          </div>
+          <p class="alert alert--error" id="board-error" role="alert" hidden></p>
+          <div class="board" id="orders-board"></div>
+        </section>
+
+        <!-- Menu management (admin) -->
+        <section class="tab-panel" role="tabpanel" id="panel-menu" aria-labelledby="tab-menu" hidden>
+          <div class="panel-header">
+            <div>
+              <h1>Menu</h1>
+              <p class="muted">Edit items, change prices and mark items as sold out.</p>
+            </div>
+            <button type="button" class="button button--primary" id="add-item-button">Add item</button>
+          </div>
+          <p class="alert alert--error" id="menu-error" role="alert" hidden></p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Item</th>
+                  <th scope="col">Category</th>
+                  <th scope="col" class="num">Price</th>
+                  <th scope="col">Available</th>
+                  <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+              </thead>
+              <tbody id="menu-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Sales summary (admin) -->
+        <section class="tab-panel" role="tabpanel" id="panel-sales" aria-labelledby="tab-sales" hidden>
+          <div class="panel-header">
+            <div>
+              <h1>Sales summary</h1>
+              <p class="muted">Revenue counts completed orders only.</p>
+            </div>
+            <label class="inline-field">
+              <span>Period</span>
+              <select id="sales-period">
+                <option value="today">Today</option>
+                <option value="week">Last 7 days</option>
+                <option value="all">All time</option>
+              </select>
+            </label>
+          </div>
+          <p class="alert alert--error" id="sales-error" role="alert" hidden></p>
+          <div class="stats" id="sales-stats"></div>
+          <h2 class="section-title">Best sellers</h2>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Item</th>
+                  <th scope="col" class="num">Qty sold</th>
+                  <th scope="col" class="num">Revenue</th>
+                </tr>
+              </thead>
+              <tbody id="best-sellers-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <!-- Add / edit menu item -->
+    <dialog class="modal" id="item-dialog" aria-labelledby="item-dialog-title">
+      <form id="item-form" novalidate>
+        <h2 id="item-dialog-title">Add menu item</h2>
+        <div class="field">
+          <label for="item-name">Name</label>
+          <input id="item-name" name="name" required minlength="2" maxlength="80" />
+          <p class="field__error" data-error-for="name"></p>
+        </div>
+        <div class="field">
+          <label for="item-category">Category</label>
+          <select id="item-category" name="categoryId" required></select>
+          <p class="field__error" data-error-for="categoryId"></p>
+        </div>
+        <div class="field">
+          <label for="item-description">Description <span class="optional">(optional)</span></label>
+          <textarea id="item-description" name="description" rows="2" maxlength="200"></textarea>
+          <p class="field__error" data-error-for="description"></p>
+        </div>
+        <div class="field">
+          <label for="item-price">Price (₱)</label>
+          <input id="item-price" name="price" type="number" inputmode="decimal" min="1" max="10000" step="0.01" required />
+          <p class="field__error" data-error-for="price"></p>
+        </div>
+        <label class="checkbox">
+          <input type="checkbox" name="isAvailable" id="item-available" checked />
+          <span>Available to order</span>
+        </label>
+        <p class="alert alert--error" id="item-form-error" role="alert" hidden></p>
+        <div class="form-actions">
+          <button type="button" class="button button--ghost" id="item-cancel">Cancel</button>
+          <button type="submit" class="button button--primary" id="item-save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

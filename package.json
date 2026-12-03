@@ -1,0 +1,29 @@
+{
+  "name": "food-ordering-system",
+  "version": "1.0.0",
+  "description": "Web-based food ordering system for a small café: online menu, cart and checkout for customers; orders board, menu management and sales summary for staff.",
+  "type": "module",
+  "main": "src/server.js",
+  "private": true,
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "seed": "node --disable-warning=ExperimentalWarning src/db/reset.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "keywords": [
+    "food-ordering",
+    "express",
+    "sqlite",
+    "vanilla-js",
+    "portfolio"
+  ],
+  "author": "Lea Fee A. Cepriano",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

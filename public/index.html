@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Kusina Café · Order online</title>
+    <meta name="description" content="Order Filipino café favorites online for pick-up or delivery." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/store.css" />
+    <script type="module" src="/js/menu-page.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to menu</a>
+
+    <header class="site-header">
+      <div class="container site-header__inner">
+        <a class="brand" href="/">
+          <span class="brand__mark" aria-hidden="true">K</span>
+          <span>Kusina Café</span>
+        </a>
+        <nav class="site-nav" aria-label="Main">
+          <a href="/" aria-current="page">Menu</a>
+          <a href="/track">Track order</a>
+          <button type="button" class="cart-button" id="cart-button" aria-haspopup="dialog" aria-controls="cart-drawer">
+            <span>Cart</span>
+            <span class="cart-button__count" id="cart-count">0</span>
+            <span class="visually-hidden">items</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="container">
+      <section class="hero">
+        <h1>Filipino café favorites, ready when you are.</h1>
+        <p>Order ahead for pick-up, or have it delivered for a flat ₱50 fee.</p>
+      </section>
+
+      <div class="menu-toolbar">
+        <label class="search">
+          <span class="visually-hidden">Search the menu</span>
+          <input type="search" id="menu-search" placeholder="Search dishes and drinks…" autocomplete="off" />
+        </label>
+        <div class="chip-group" id="category-filter" role="group" aria-label="Filter by category"></div>
+      </div>
+
+      <p class="status-message" id="menu-status" role="status">Loading menu…</p>
+      <div id="menu-sections"></div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p>Kusina Café is a fictional café used to demonstrate this ordering system.</p>
+        <p><a href="/admin/">Staff login</a></p>
+      </div>
+    </footer>
+
+    <dialog class="drawer" id="cart-drawer" aria-labelledby="drawer-title">
+      <div class="drawer__panel">
+        <header class="drawer__header">
+          <h2 id="drawer-title">Your cart</h2>
+          <button type="button" class="icon-button" data-close-drawer aria-label="Close cart">✕</button>
+        </header>
+
+        <!-- Step 1: cart -->
+        <section class="drawer__body" id="cart-view">
+          <p class="empty-state" id="cart-empty">Your cart is empty. Add something tasty from the menu.</p>
+          <ul class="cart-lines" id="cart-lines"></ul>
+          <p class="alert alert--warning" id="cart-warning" hidden></p>
+          <div class="drawer__footer" id="cart-footer">
+            <dl class="totals">
+              <div class="totals__row totals__row--grand">
+                <dt>Subtotal</dt>
+                <dd id="cart-subtotal">₱0.00</dd>
+              </div>
+            </dl>
+            <p class="hint">A ₱50 delivery fee is added at checkout for delivery orders.</p>
+            <button type="button" class="button button--primary button--block" id="checkout-button">Checkout</button>
+          </div>
+        </section>
+
+        <!-- Step 2: checkout -->
+        <section class="drawer__body" id="checkout-view" hidden>
+          <form id="checkout-form" novalidate>
+            <div class="field">
+              <label for="customer-name">Name</label>
+              <input id="customer-name" name="customerName" autocomplete="name" required minlength="2" maxlength="80" />
+              <p class="field__error" data-error-for="customerName"></p>
+            </div>
+
+            <div class="field">
+              <label for="contact-number">Mobile number</label>
+              <input id="contact-number" name="contactNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="0917 123 4567" required maxlength="20" />
+              <p class="field__error" data-error-for="contactNumber"></p>
+            </div>
+
+            <fieldset class="field">
+              <legend>Order type</legend>
+              <div class="segmented">
+                <label class="segmented__option">
+                  <input type="radio" name="orderType" value="pickup" checked />
+                  <span>Pick-up</span>
+                </label>
+                <label class="segmented__option">
+                  <input type="radio" name="orderType" value="delivery" />
+                  <span>Delivery (+₱50)</span>
+                </label>
+              </div>
+              <p class="field__error" data-error-for="orderType"></p>
+            </fieldset>
+
+            <div class="field" id="address-field" hidden>
+              <label for="delivery-address">Delivery address</label>
+              <textarea id="delivery-address" name="deliveryAddress" rows="2" maxlength="200" autocomplete="street-address" placeholder="House no., street, barangay, city"></textarea>
+              <p class="field__error" data-error-for="deliveryAddress"></p>
+            </div>
+
+            <div class="field">
+              <label for="order-notes">Notes <span class="optional">(optional)</span></label>
+              <textarea id="order-notes" name="notes" rows="2" maxlength="200" placeholder="e.g. less ice, no onions"></textarea>
+              <p class="field__error" data-error-for="notes"></p>
+            </div>
+
+            <dl class="totals">
+              <div class="totals__row">
+                <dt>Subtotal</dt>
+                <dd id="checkout-subtotal">₱0.00</dd>
+              </div>
+              <div class="totals__row">
+                <dt>Delivery fee</dt>
+                <dd id="checkout-delivery-fee">₱0.00</dd>
+              </div>
+              <div class="totals__row totals__row--grand">
+                <dt>Total</dt>
+                <dd id="checkout-total">₱0.00</dd>
+              </div>
+            </dl>
+            <p class="hint">Pay in cash on pick-up or delivery. The final total is confirmed by the café's system.</p>
+
+            <p class="alert alert--error" id="checkout-error" role="alert" hidden></p>
+
+            <div class="form-actions">
+              <button type="button" class="button button--ghost" id="back-to-cart">Back to cart</button>
+              <button type="submit" class="button button--primary" id="place-order-button">Place order</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Step 3: confirmation -->
+        <section class="drawer__body" id="confirmation-view" hidden>
+          <div class="confirmation">
+            <div class="confirmation__icon" aria-hidden="true">✓</div>
+            <h3>Thank you! Your order is in.</h3>
+            <p>Your order number is</p>
+            <p class="order-number" id="confirmation-number"></p>
+            <p>
+              Total: <strong id="confirmation-total"></strong>
+              · <span id="confirmation-type"></span>
+            </p>
+            <p class="hint">Keep this number to check your order status.</p>
+            <a class="button button--primary button--block" id="confirmation-track-link" href="/track">Track this order</a>
+            <button type="button" class="button button--ghost button--block" data-close-drawer>Back to menu</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

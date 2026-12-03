@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Track your order · Kusina Café</title>
+    <meta name="description" content="Check the status of your Kusina Café order." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/store.css" />
+    <script type="module" src="/js/track-page.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container site-header__inner">
+        <a class="brand" href="/">
+          <span class="brand__mark" aria-hidden="true">K</span>
+          <span>Kusina Café</span>
+        </a>
+        <nav class="site-nav" aria-label="Main">
+          <a href="/">Menu</a>
+          <a href="/track" aria-current="page">Track order</a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" class="container container--narrow">
+      <h1 class="page-title">Track your order</h1>
+
+      <form id="track-form" class="card track-form" novalidate>
+        <label for="order-number">Order number</label>
+        <div class="input-group">
+          <input id="order-number" name="orderNumber" placeholder="ORD-0001" autocomplete="off" spellcheck="false" maxlength="20" required />
+          <button class="button button--primary" type="submit">Track</button>
+        </div>
+        <p class="field__error" id="track-error" role="alert"></p>
+        <div id="recent-orders"></div>
+      </form>
+
+      <section id="order-result" class="card order-result" aria-live="polite" hidden></section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p>Kusina Café is a fictional café used to demonstrate this ordering system.</p>
+      </div>
+    </footer>
+  </body>
+</html>
