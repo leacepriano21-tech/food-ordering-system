@@ -1,5 +1,7 @@
 # Food Ordering System
 
+[![CI](https://github.com/leacepriano21-tech/food-ordering-system/actions/workflows/ci.yml/badge.svg)](https://github.com/leacepriano21-tech/food-ordering-system/actions/workflows/ci.yml)
+
 A web-based food ordering system for a small café: customers browse the menu, order for pick-up or delivery and track their order, while staff run an orders board, manage the menu and check daily sales.
 
 ## About
@@ -215,6 +217,8 @@ All endpoints return JSON. Errors look like `{ "error": "message", "details": { 
 ```bash
 npm test
 ```
+
+GitHub Actions runs the full suite on Node 22 and 24 for every push to `main` and every pull request ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
 The suite uses only Node's built-in `node:test` and `node:assert`:
 
