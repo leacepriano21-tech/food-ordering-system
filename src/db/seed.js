@@ -1,6 +1,7 @@
 /**
  * Demo data: a fictional café menu, two demo staff accounts and a few sample orders.
  * Used by `npm run seed` (see reset.js) and automatically by `npm start` when the database is empty.
+ * In production only the menu is inserted: no demo accounts with published passwords and no sample orders.
  */
 import { hashPassword } from '../lib/passwords.js';
 import { validateOrderInput } from '../lib/validation.js';
@@ -8,7 +9,7 @@ import { placeOrder, updateOrderStatus } from '../services/order-service.js';
 import { insertUser } from '../services/user-service.js';
 import { applySchema, withTransaction } from './connection.js';
 
-export const CATEGORIES = [
+const CATEGORIES = [
   { slug: 'rice-meals', name: 'Rice Meals' },
   { slug: 'noodles', name: 'Noodles' },
   { slug: 'snacks', name: 'Snacks' },
@@ -16,7 +17,7 @@ export const CATEGORIES = [
 ];
 
 // Prices are in pesos here for readability and converted to centavos when inserted.
-export const MENU_ITEMS = [
+const MENU_ITEMS = [
   { category: 'rice-meals', name: 'Chicken Adobo Rice', price: 145, description: 'Chicken braised in soy sauce, vinegar and garlic, served with steamed rice.' },
   { category: 'rice-meals', name: 'Pork Sisig Rice Bowl', price: 165, description: 'Sizzling chopped pork with onions, chili and calamansi, topped with an egg.' },
   { category: 'rice-meals', name: 'Tapsilog', price: 155, description: 'Cured beef tapa, garlic fried rice and a sunny-side-up egg.' },
@@ -36,7 +37,7 @@ export const MENU_ITEMS = [
 ];
 
 /** DEMO ONLY. These well-known passwords exist so reviewers can try the staff screens. Never deploy them. */
-export const DEMO_USERS = [
+const DEMO_USERS = [
   { username: 'admin', password: 'admin123', role: 'admin' },
   { username: 'cashier', password: 'cashier123', role: 'cashier' },
 ];
@@ -129,7 +130,13 @@ function insertMenu(db) {
 
 function insertSampleOrders(db) {
   const menuIdByName = new Map(db.prepare('SELECT id, name FROM menu_items').all().map((row) => [row.name, row.id]));
-  const backdate = db.prepare('UPDATE orders SET created_at = ?, updated_at = ? WHERE id = ?');
+  const backdate = db.prepare(
+    `UPDATE orders
+        SET created_at = $createdAt, updated_at = $updatedAt,
+            completed_at = CASE WHEN completed_at IS NOT NULL THEN $updatedAt END,
+            cancelled_at = CASE WHEN cancelled_at IS NOT NULL THEN $updatedAt END
+      WHERE id = $id`,
+  );
   const now = Date.now();
 
   // Oldest first, so order numbers follow the order in which the orders were "placed".
@@ -142,25 +149,31 @@ function insertSampleOrders(db) {
     });
     if (!result.ok) throw new Error(`Invalid sample order: ${JSON.stringify(result.errors)}`);
 
-    const orderId = placeOrder(db, result.value);
+    const { id: orderId } = placeOrder(db, result.value);
     for (const status of STATUS_PATHS[sample.status]) updateOrderStatus(db, orderId, status);
 
     const createdAt = new Date(now - sample.minutesAgo * 60_000);
     const minutesUntilLastUpdate = sample.status === 'pending' ? 0 : Math.min(10, sample.minutesAgo / 2);
     const updatedAt = new Date(createdAt.getTime() + minutesUntilLastUpdate * 60_000);
-    backdate.run(createdAt.toISOString(), updatedAt.toISOString(), orderId);
+    backdate.run({ createdAt: createdAt.toISOString(), updatedAt: updatedAt.toISOString(), id: orderId });
   }
+}
+
+/** Seed options for the environment: production gets the menu only. Create staff with `npm run set-password`. */
+export function seedOptionsFor(isProduction) {
+  return isProduction ? { demoAccounts: false, sampleOrders: false } : {};
 }
 
 /**
  * Inserts the demo data into an empty database.
- * @param {{ sampleOrders?: boolean }} [options] set sampleOrders to false for a clean slate (used by tests)
+ * @param {{ demoAccounts?: boolean, sampleOrders?: boolean }} [options] set sampleOrders to false for a clean slate
+ *   (used by tests); production turns both off (see seedOptionsFor)
  */
-export async function seedDatabase(db, { sampleOrders = true } = {}) {
+async function seedDatabase(db, { demoAccounts = true, sampleOrders = true } = {}) {
   // Hash first (async), then write everything in one synchronous transaction.
-  const users = await Promise.all(
-    DEMO_USERS.map(async (user) => ({ ...user, passwordHash: await hashPassword(user.password) })),
-  );
+  const users = demoAccounts
+    ? await Promise.all(DEMO_USERS.map(async (user) => ({ ...user, passwordHash: await hashPassword(user.password) })))
+    : [];
 
   withTransaction(db, () => {
     insertMenu(db);
@@ -172,7 +185,7 @@ export async function seedDatabase(db, { sampleOrders = true } = {}) {
 
 /**
  * Creates missing tables and seeds the database if it has no data yet.
- * @returns {Promise<boolean>} true if demo data was inserted
+ * @returns {Promise<boolean>} true if the database was empty and seed data was inserted
  */
 export async function initializeDatabase(db, options) {
   applySchema(db);

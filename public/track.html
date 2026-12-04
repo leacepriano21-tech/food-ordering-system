@@ -30,11 +30,12 @@
       <h1 class="page-title">Track your order</h1>
 
       <form id="track-form" class="card track-form" novalidate>
-        <label for="order-number">Order number</label>
+        <label for="tracking-code">Tracking code</label>
         <div class="input-group">
-          <input id="order-number" name="orderNumber" placeholder="ORD-0001" autocomplete="off" spellcheck="false" maxlength="20" required />
+          <input id="tracking-code" name="trackingCode" placeholder="e.g. 7K3M-Q9TX-2HWD" aria-describedby="tracking-code-hint" autocomplete="off" spellcheck="false" maxlength="20" required />
           <button class="button button--primary" type="submit">Track</button>
         </div>
+        <p class="hint" id="tracking-code-hint">You will find it on your order confirmation.</p>
         <p class="field__error" id="track-error" role="alert"></p>
         <div id="recent-orders"></div>
       </form>

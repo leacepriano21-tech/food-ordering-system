@@ -6,14 +6,14 @@ import { periodStartIso } from '../services/sales-service.js';
 import { listBoardOrders, updateOrderStatus } from '../services/order-service.js';
 
 /** Orders board for all staff roles (admin and cashier). Mounted under /api/admin behind requireAuth. */
-export function createStaffOrdersRouter({ db, auth }) {
+export function createStaffOrdersRouter({ db, auth, clock, timeZone }) {
   const router = Router();
   const staffOnly = auth.requireRole('admin', 'cashier');
 
-  // GET /api/admin/orders → active orders plus today's completed / cancelled ones
+  // GET /api/admin/orders → active orders plus the ones completed or cancelled today (in the business time zone)
   router.get('/orders', staffOnly, (req, res) => {
-    const orders = listBoardOrders(db, { sinceIso: periodStartIso('today') });
-    res.json({ orders, serverTime: new Date().toISOString() });
+    const orders = listBoardOrders(db, { sinceIso: periodStartIso('today', clock(), timeZone) });
+    res.json({ orders });
   });
 
   // PATCH /api/admin/orders/:orderNumber/status { status } → 200, or 409 if the workflow does not allow it

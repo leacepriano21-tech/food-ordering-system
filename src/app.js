@@ -1,6 +1,6 @@
 import path from 'node:path';
 import express from 'express';
-import { ROOT_DIR } from './config.js';
+import { DEFAULT_TIME_ZONE, ROOT_DIR } from './config.js';
 import { createAuth } from './middleware/auth.js';
 import { apiNotFound, errorHandler, pageNotFound } from './middleware/errors.js';
 import { requestLogger } from './middleware/request-logger.js';
@@ -23,8 +23,17 @@ const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
  * @param {string} options.sessionSecret secret used to sign session cookies
  * @param {boolean} [options.secureCookies=false] send cookies only over HTTPS
  * @param {boolean} [options.logRequests=false] log one line per API request
+ * @param {string} [options.timeZone] business time zone that decides when "today" starts (default Asia/Manila)
+ * @param {() => Date} [options.clock] current time for "today" on the board and in sales (tests pass a fixed one)
  */
-export function createApp({ db, sessionSecret, secureCookies = false, logRequests = false }) {
+export function createApp({
+  db,
+  sessionSecret,
+  secureCookies = false,
+  logRequests = false,
+  timeZone = DEFAULT_TIME_ZONE,
+  clock = () => new Date(),
+}) {
   const app = express();
   const auth = createAuth({ db, sessionSecret });
 
@@ -44,9 +53,9 @@ export function createApp({ db, sessionSecret, secureCookies = false, logRequest
   api.use(
     '/admin',
     auth.requireAuth,
-    createStaffOrdersRouter({ db, auth }),
+    createStaffOrdersRouter({ db, auth, clock, timeZone }),
     createAdminMenuRouter({ db, auth }),
-    createAdminSalesRouter({ db, auth }),
+    createAdminSalesRouter({ db, auth, clock, timeZone }),
   );
   api.use(apiNotFound);
 

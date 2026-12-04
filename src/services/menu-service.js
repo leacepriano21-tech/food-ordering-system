@@ -17,14 +17,14 @@ function toMenuItem(row) {
   };
 }
 
-export function listCategories(db) {
+function listCategories(db) {
   return db
     .prepare('SELECT id, name, slug, sort_order FROM categories ORDER BY sort_order, name')
     .all()
     .map(toCategory);
 }
 
-export function listMenuItems(db) {
+function listMenuItems(db) {
   return db
     .prepare(
       `SELECT mi.*

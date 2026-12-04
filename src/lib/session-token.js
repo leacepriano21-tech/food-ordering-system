@@ -14,7 +14,7 @@ function sign(data, secret) {
   return createHmac('sha256', secret).update(data).digest('base64url');
 }
 
-export function nowInSeconds() {
+function nowInSeconds() {
   return Math.floor(Date.now() / 1000);
 }
 

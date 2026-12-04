@@ -36,5 +36,5 @@ export function createAuth({ db, sessionSecret }) {
     };
   }
 
-  return { getSessionUser, requireAuth, requireRole };
+  return { requireAuth, requireRole };
 }

@@ -1,6 +1,6 @@
 /** Customer menu page: loads the menu, handles search and category filters, and feeds the cart. */
 import { createCartDrawer } from './cart-drawer.js';
-import { createCartStore } from './cart-store.js';
+import { createCartStore, MAX_QUANTITY } from './cart-store.js';
 import { api } from './lib/api.js';
 import { byId, el } from './lib/dom.js';
 import { categoryIcon, formatPeso } from './lib/format.js';
@@ -92,8 +92,8 @@ function renderMenuCard(item, category) {
                 class: 'button button--primary button--small',
                 'aria-label': `Add ${item.name} to cart`,
                 onclick: () => {
-                  cart.add(item.id);
-                  showToast(`Added ${item.name} to your cart`);
+                  if (cart.add(item.id)) showToast(`Added ${item.name} to your cart`);
+                  else showToast(`You already have the maximum of ${MAX_QUANTITY} ${item.name} in your cart`);
                 },
               },
               'Add',

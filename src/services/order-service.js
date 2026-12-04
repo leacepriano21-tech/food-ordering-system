@@ -2,7 +2,8 @@ import { withTransaction } from '../db/connection.js';
 import { HttpError } from '../lib/http-error.js';
 import { formatOrderNumber } from '../lib/order-number.js';
 import { priceOrder } from '../lib/pricing.js';
-import { allowedNextStatuses, canTransition } from '../lib/status.js';
+import { ACTIVE_STATUSES, allowedNextStatuses, canTransition } from '../lib/status.js';
+import { generateTrackingCode } from '../lib/tracking-code.js';
 import { findMenuItemsByIds } from './menu-service.js';
 
 function toOrderItem(row) {
@@ -16,12 +17,13 @@ function toOrderItem(row) {
 }
 
 /**
- * Public view of an order, returned to anyone who knows the order number.
- * Order numbers are easy to guess, so this deliberately leaves out the name, phone number, address and notes.
+ * Public view of an order, returned to anyone who has its tracking code.
+ * It deliberately leaves out the name, phone number, address and notes.
  */
 function toPublicOrder(row, items) {
   return {
     orderNumber: formatOrderNumber(row.id),
+    trackingCode: row.tracking_code,
     status: row.status,
     orderType: row.order_type,
     items,
@@ -59,34 +61,58 @@ export function getPublicOrder(db, id) {
   return row ? toPublicOrder(row, getOrderItems(db, id)) : null;
 }
 
-export function getStaffOrder(db, id) {
+/** Order tracking. `trackingCode` must already be normalized by parseTrackingCode(). */
+export function getPublicOrderByTrackingCode(db, trackingCode) {
+  const row = db.prepare('SELECT * FROM orders WHERE tracking_code = ?').get(trackingCode);
+  return row ? toPublicOrder(row, getOrderItems(db, row.id)) : null;
+}
+
+function getStaffOrder(db, id) {
   const row = getOrderRow(db, id);
   return row ? toStaffOrder(row, getOrderItems(db, id)) : null;
 }
 
 /**
- * Places an order in one transaction and returns its id.
+ * Places an order in one transaction.
  *
  * Prices and totals are recomputed here from the database. The only things taken from the customer
  * are menu item ids and quantities, so a tampered request cannot change what is charged.
  * If any item is unknown or sold out, priceOrder() throws a PricingError and nothing is written.
+ * If the customer was shown a different total (prices changed since the menu loaded), it throws a 409 instead.
+ * A retry with an idempotency key that was already used returns the existing order (`created: false`).
  *
  * @param {object} input validated data from validateOrderInput()
- * @returns {number} the new order's id
+ * @returns {{ id: number, created: boolean }} the order's id, and whether this call created it
  */
 export function placeOrder(db, input) {
   return withTransaction(db, () => {
+    if (input.idempotencyKey) {
+      const existing = db.prepare('SELECT id FROM orders WHERE idempotency_key = ?').get(input.idempotencyKey);
+      if (existing) return { id: existing.id, created: false };
+    }
+
     const menuItems = findMenuItemsByIds(db, input.items.map((line) => line.menuItemId));
     const priced = priceOrder(input.items, menuItems, input.orderType);
+
+    if (Number.isInteger(input.expectedTotalCents) && input.expectedTotalCents !== priced.totalCents) {
+      const message = 'Prices have changed since you opened the menu. Please check your cart and order again.';
+      throw new HttpError(409, message, {
+        code: 'PRICE_CHANGED',
+        expectedTotalCents: input.expectedTotalCents,
+        totalCents: priced.totalCents,
+      });
+    }
 
     const { lastInsertRowid } = db
       .prepare(
         `INSERT INTO orders
-           (customer_name, contact_number, order_type, delivery_address, notes,
+           (tracking_code, idempotency_key, customer_name, contact_number, order_type, delivery_address, notes,
             subtotal_cents, delivery_fee_cents, total_cents)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
+        generateTrackingCode(),
+        input.idempotencyKey ?? null,
         input.customerName,
         input.contactNumber,
         input.orderType,
@@ -106,33 +132,37 @@ export function placeOrder(db, input) {
       insertItem.run(orderId, line.menuItemId, line.name, line.unitPriceCents, line.quantity, line.lineTotalCents);
     }
 
-    return orderId;
+    return { id: orderId, created: true };
   });
 }
 
 /**
  * Orders for the staff board: every active order (pending / preparing / ready),
- * plus completed or cancelled orders that were last updated at or after `sinceIso`.
+ * plus orders completed or cancelled at or after `sinceIso` (the sales summary counts the same ones).
+ * json_each() turns the JSON list of active statuses into rows, so ACTIVE_STATUSES stays one bound parameter.
  */
 export function listBoardOrders(db, { sinceIso }) {
+  const params = { activeStatuses: JSON.stringify(ACTIVE_STATUSES), since: sinceIso };
+  const isOnBoard = `status IN (SELECT value FROM json_each($activeStatuses))
+                     OR completed_at >= $since OR cancelled_at >= $since`;
+
   const rows = db
     .prepare(
       `SELECT *
          FROM orders
-        WHERE status IN ('pending', 'preparing', 'ready') OR updated_at >= ?
+        WHERE ${isOnBoard}
         ORDER BY created_at, id`,
     )
-    .all(sinceIso);
+    .all(params);
 
   const itemRows = db
     .prepare(
-      `SELECT oi.*
-         FROM order_items AS oi
-         JOIN orders AS o ON o.id = oi.order_id
-        WHERE o.status IN ('pending', 'preparing', 'ready') OR o.updated_at >= ?
-        ORDER BY oi.id`,
+      `SELECT *
+         FROM order_items
+        WHERE order_id IN (SELECT id FROM orders WHERE ${isOnBoard})
+        ORDER BY id`,
     )
-    .all(sinceIso);
+    .all(params);
 
   const itemsByOrder = new Map();
   for (const itemRow of itemRows) {
@@ -160,11 +190,15 @@ export function updateOrderStatus(db, id, nextStatus) {
       });
     }
 
+    // Completed and cancelled are final, so these are set once, when the order reaches that status.
     db.prepare(
       `UPDATE orders
-          SET status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-        WHERE id = ?`,
-    ).run(nextStatus, id);
+          SET status       = $status,
+              updated_at   = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+              completed_at = CASE WHEN $status = 'completed' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END,
+              cancelled_at = CASE WHEN $status = 'cancelled' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END
+        WHERE id = $id`,
+    ).run({ status: nextStatus, id });
 
     return getStaffOrder(db, id);
   });

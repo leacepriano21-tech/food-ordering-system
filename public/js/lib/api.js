@@ -1,6 +1,6 @@
 /** Small wrapper around fetch() for the JSON API. Failed requests throw an ApiError with the server's message. */
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(status, body) {
     super(body?.error || `Request failed (HTTP ${status}).`);
     this.name = 'ApiError';

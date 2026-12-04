@@ -28,8 +28,10 @@ export function errorHandler(err, req, res, next) {
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ error: 'The request body is not valid JSON.' });
   }
-  if (Number.isInteger(err.status) && err.status >= 400 && err.status < 500 && err.expose) {
-    return res.status(err.status).json({ error: err.message });
+  // Other client errors from Express and its parsers, e.g. a 400 URIError for a malformed %-escape in the URL
+  // (/api/orders/%E0%A4%A). They are the client's mistake: answer with their status, without logging a stack trace.
+  if (Number.isInteger(err.status) && err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: err.expose ? err.message : 'The request is not valid.' });
   }
 
   console.error(err);

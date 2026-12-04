@@ -9,6 +9,8 @@ const scryptAsync = promisify(scrypt);
 const SALT_BYTES = 16;
 const KEY_LENGTH = 64;
 const SCHEME = 'scrypt';
+const SALT_HEX = new RegExp(`^[0-9a-f]{${SALT_BYTES * 2}}$`);
+const KEY_HEX = new RegExp(`^[0-9a-f]{${KEY_LENGTH * 2}}$`);
 
 /**
  * A well-formed hash that matches no password. Login verifies against it when the username does not exist,
@@ -23,10 +25,13 @@ export async function hashPassword(password) {
 }
 
 export async function verifyPassword(password, storedHash) {
-  const [scheme, saltHex, keyHex] = String(storedHash).split('$');
-  if (scheme !== SCHEME || !saltHex || !keyHex) return false;
+  const parts = String(storedHash).split('$');
+  const [scheme, saltHex, keyHex] = parts;
+  // Accept only the exact format hashPassword() writes. A malformed hash such as "scrypt$00$zz" would otherwise
+  // decode to an empty key, and two empty buffers compare as equal, so any password would match.
+  if (parts.length !== 3 || scheme !== SCHEME || !SALT_HEX.test(saltHex) || !KEY_HEX.test(keyHex)) return false;
 
   const expected = Buffer.from(keyHex, 'hex');
-  const actual = await scryptAsync(password, Buffer.from(saltHex, 'hex'), expected.length);
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
+  const actual = await scryptAsync(password, Buffer.from(saltHex, 'hex'), KEY_LENGTH);
+  return timingSafeEqual(actual, expected);
 }

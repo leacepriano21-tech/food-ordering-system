@@ -3,7 +3,8 @@ import path from 'node:path';
 import { createApp } from './app.js';
 import { loadConfig, loadEnvFile, ROOT_DIR } from './config.js';
 import { openDatabase } from './db/connection.js';
-import { initializeDatabase } from './db/seed.js';
+import { initializeDatabase, seedOptionsFor } from './db/seed.js';
+import { countUsers } from './services/user-service.js';
 
 loadEnvFile();
 
@@ -16,12 +17,19 @@ try {
 }
 
 const db = openDatabase(config.dbPath);
-const seeded = await initializeDatabase(db);
+const seeded = await initializeDatabase(db, seedOptionsFor(config.isProduction));
 if (seeded) {
-  console.log(`Created a new database with demo data at ${path.relative(ROOT_DIR, config.dbPath)}`);
+  const contents = config.isProduction ? 'the menu' : 'demo data';
+  console.log(`Created a new database with ${contents} at ${path.relative(ROOT_DIR, config.dbPath)}`);
 }
-if (config.usingDevSecret) {
-  console.warn('Warning: SESSION_SECRET is not set, so a development-only secret is being used. Set it in .env before deploying.');
+if (countUsers(db) === 0) {
+  console.log('No staff accounts yet. Create one with: npm run set-password -- <username> admin');
+}
+if (config.usingGeneratedSecret) {
+  console.warn(
+    'Warning: SESSION_SECRET is not set, so a random secret was generated for this run. ' +
+      'Staff sessions end when the server restarts. Set SESSION_SECRET in .env to keep them.',
+  );
 }
 
 const app = createApp({
@@ -29,6 +37,7 @@ const app = createApp({
   sessionSecret: config.sessionSecret,
   secureCookies: config.isProduction,
   logRequests: true,
+  timeZone: config.timeZone,
 });
 const server = http.createServer(app);
 
@@ -42,11 +51,19 @@ server.on('error', (error) => {
   process.exit(1);
 });
 
-server.listen(config.port, () => {
-  const { port } = server.address();
+/** A host name to put in the printed links: "localhost" for all interfaces, brackets around IPv6 addresses. */
+function linkHost(address) {
+  if (address === '0.0.0.0' || address === '::') return 'localhost';
+  return address.includes(':') ? `[${address}]` : address;
+}
+
+// Listens on 127.0.0.1 (this computer only) unless HOST says otherwise, e.g. HOST=0.0.0.0 behind a reverse proxy.
+server.listen(config.port, config.host, () => {
+  const { address, port } = server.address();
+  const origin = `http://${linkHost(address)}:${port}`;
   console.log('Food Ordering System is running:');
-  console.log(`  Customer site:   http://localhost:${port}`);
-  console.log(`  Staff dashboard: http://localhost:${port}/admin`);
+  console.log(`  Customer site:   ${origin}`);
+  console.log(`  Staff dashboard: ${origin}/admin`);
   console.log('Press Ctrl+C to stop.');
 });
 

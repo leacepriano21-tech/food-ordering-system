@@ -7,7 +7,7 @@
 import { mergeLines, ORDER_TYPES } from './pricing.js';
 import { isValidStatus, ORDER_STATUSES } from './status.js';
 
-export const LIMITS = Object.freeze({
+const LIMITS = Object.freeze({
   customerNameMin: 2,
   customerNameMax: 80,
   addressMin: 10,
@@ -21,8 +21,15 @@ export const LIMITS = Object.freeze({
   minPriceCents: 100, // ₱1.00
   maxPriceCents: 1_000_000, // ₱10,000.00
   usernameMax: 50,
+  passwordMin: 8, // for new passwords set with `npm run set-password`
   passwordMax: 200,
 });
+
+export const STAFF_ROLES = Object.freeze(['admin', 'cashier']);
+
+/** Random key the browser sends with a checkout, so a retried request does not create a second order. */
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+const USERNAME_PATTERN = /^[a-z0-9._-]+$/;
 
 function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -138,7 +145,37 @@ export function validateOrderInput(body) {
 
   const items = validateCartItems(body.items, errors);
 
-  return toResult(errors, { customerName, contactNumber, orderType, deliveryAddress, notes, items });
+  // Optional: the total the customer was shown. If prices changed since, the server rejects the order (409)
+  // instead of charging a different amount.
+  let expectedTotalCents = null;
+  if (body.expectedTotalCents !== undefined && body.expectedTotalCents !== null) {
+    if (!Number.isSafeInteger(body.expectedTotalCents) || body.expectedTotalCents < 0) {
+      errors.expectedTotalCents = 'The expected total must be a whole number of centavos.';
+    } else {
+      expectedTotalCents = body.expectedTotalCents;
+    }
+  }
+
+  // Optional: the same key on a retry returns the order that was already placed.
+  let idempotencyKey = null;
+  if (body.idempotencyKey !== undefined && body.idempotencyKey !== null) {
+    if (typeof body.idempotencyKey !== 'string' || !IDEMPOTENCY_KEY_PATTERN.test(body.idempotencyKey)) {
+      errors.idempotencyKey = 'The checkout key must be 16 to 64 letters, digits, dashes or underscores.';
+    } else {
+      idempotencyKey = body.idempotencyKey;
+    }
+  }
+
+  return toResult(errors, {
+    customerName,
+    contactNumber,
+    orderType,
+    deliveryAddress,
+    notes,
+    items,
+    expectedTotalCents,
+    idempotencyKey,
+  });
 }
 
 /**
@@ -227,4 +264,25 @@ export function validateCredentials(body) {
   if (!password || password.length > LIMITS.passwordMax) errors.password = 'Enter your password.';
 
   return toResult(errors, { username, password });
+}
+
+/**
+ * Validates a staff account for `npm run set-password`. The role may be left out when changing an existing
+ * account's password. Usernames are stored in lower case because login lower-cases them.
+ */
+export function validateStaffAccount({ username, password, role }) {
+  const errors = {};
+  const cleanUsername = typeof username === 'string' ? username.trim().toLowerCase() : '';
+
+  if (!cleanUsername || cleanUsername.length > LIMITS.usernameMax || !USERNAME_PATTERN.test(cleanUsername)) {
+    errors.username = `Usernames are 1 to ${LIMITS.usernameMax} letters, digits, dots, dashes or underscores.`;
+  }
+  if (typeof password !== 'string' || password.length < LIMITS.passwordMin || password.length > LIMITS.passwordMax) {
+    errors.password = `Passwords must be ${LIMITS.passwordMin} to ${LIMITS.passwordMax} characters.`;
+  }
+  if (role !== undefined && !STAFF_ROLES.includes(role)) {
+    errors.role = `Role must be one of: ${STAFF_ROLES.join(', ')}.`;
+  }
+
+  return toResult(errors, { username: cleanUsername, password, role });
 }

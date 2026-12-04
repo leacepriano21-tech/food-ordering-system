@@ -57,13 +57,16 @@ export function createCartStore() {
     commit(lines.map((line) => (line.menuItemId === menuItemId ? { ...line, quantity: capped } : line)));
   }
 
+  /** Adds to the cart. Returns false, and changes nothing, when the item is already at the maximum quantity. */
   function add(menuItemId, quantity = 1) {
     const existing = lines.find((line) => line.menuItemId === menuItemId);
     if (existing) {
+      if (existing.quantity >= MAX_QUANTITY) return false;
       setQuantity(menuItemId, existing.quantity + quantity);
     } else {
       commit([...lines, { menuItemId, quantity: Math.min(quantity, MAX_QUANTITY) }]);
     }
+    return true;
   }
 
   function remove(menuItemId) {

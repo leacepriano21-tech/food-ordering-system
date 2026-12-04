@@ -12,12 +12,17 @@ import { initializeDatabase } from '../../src/db/seed.js';
 
 export const TEST_SESSION_SECRET = 'test-only-session-secret-0123456789abcdef';
 
-export async function startTestServer() {
+/**
+ * @param {object} [options]
+ * @param {() => Date} [options.clock] fixed "now" for the board and sales summary, so "today" does not depend on
+ *   when the tests run
+ */
+export async function startTestServer({ clock } = {}) {
   const directory = mkdtempSync(path.join(tmpdir(), 'food-ordering-test-'));
   const db = openDatabase(path.join(directory, 'test.db'));
   await initializeDatabase(db, { sampleOrders: false });
 
-  const server = http.createServer(createApp({ db, sessionSecret: TEST_SESSION_SECRET }));
+  const server = http.createServer(createApp({ db, sessionSecret: TEST_SESSION_SECRET, clock }));
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);

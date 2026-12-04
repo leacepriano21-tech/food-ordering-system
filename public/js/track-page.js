@@ -1,19 +1,25 @@
-/** Order tracking page: look up an order by number and keep its status up to date. */
+/** Order tracking page: look up an order by its tracking code and keep its status up to date. */
 import { api } from './lib/api.js';
 import { byId, el } from './lib/dom.js';
 import { formatDateTime, formatPeso, formatTime, ORDER_TYPE_LABELS } from './lib/format.js';
 import { getRecentOrders } from './lib/recent-orders.js';
 
 const REFRESH_MS = 15_000;
-const ORDER_NUMBER = /^ORD-\d{4,}$/;
+const CODE_CHARACTERS = /^[0-9A-HJKMNP-TV-Z]{12}$/; // Crockford Base32, the same alphabet the server uses
 
 const form = byId('track-form');
-const input = byId('order-number');
+const input = byId('tracking-code');
 const errorMessage = byId('track-error');
 const result = byId('order-result');
 
 let refreshTimer = null;
-let latestLookup = 0; // ignores slow responses for an order number the user has since replaced
+let latestLookup = 0; // ignores slow responses for a code the user has since replaced
+
+/** Same rules as the server: any case, dashes and spaces optional, O read as 0 and I or L as 1. */
+function normalizeTrackingCode(value) {
+  const compact = value.replace(/[\s-]/g, '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1');
+  return CODE_CHARACTERS.test(compact) ? compact.match(/.{4}/g).join('-') : null;
+}
 
 function stepsFor(orderType) {
   return [
@@ -87,22 +93,22 @@ function renderOrder(order) {
   result.hidden = false;
 }
 
-async function lookUp(orderNumber, { quiet = false } = {}) {
+async function lookUp(trackingCode, { quiet = false } = {}) {
   clearTimeout(refreshTimer);
   const lookupId = ++latestLookup;
   try {
-    const { order } = await api.get(`/api/orders/${encodeURIComponent(orderNumber)}`);
+    const { order } = await api.get(`/api/orders/${encodeURIComponent(trackingCode)}`);
     if (lookupId !== latestLookup) return;
     errorMessage.textContent = '';
     renderOrder(order);
     if (order.status !== 'completed' && order.status !== 'cancelled') {
-      refreshTimer = setTimeout(() => lookUp(orderNumber, { quiet: true }), REFRESH_MS);
+      refreshTimer = setTimeout(() => lookUp(trackingCode, { quiet: true }), REFRESH_MS);
     }
   } catch (error) {
     if (lookupId !== latestLookup) return;
     if (quiet && error.status !== 404) {
       // Temporary network problem during auto-refresh: keep showing the last result and try again later.
-      refreshTimer = setTimeout(() => lookUp(orderNumber, { quiet: true }), REFRESH_MS);
+      refreshTimer = setTimeout(() => lookUp(trackingCode, { quiet: true }), REFRESH_MS);
       return;
     }
     errorMessage.textContent = error.message;
@@ -110,17 +116,18 @@ async function lookUp(orderNumber, { quiet = false } = {}) {
   }
 }
 
-function submit(orderNumber) {
-  const normalized = orderNumber.trim().toUpperCase();
-  input.value = normalized;
-  if (!ORDER_NUMBER.test(normalized)) {
-    errorMessage.textContent = 'Order numbers look like ORD-0001.';
+function submit(value) {
+  const trackingCode = normalizeTrackingCode(value);
+  if (!trackingCode) {
+    input.value = value.trim().toUpperCase();
+    errorMessage.textContent = 'Tracking codes have 12 letters and digits, like 7K3M-Q9TX-2HWD.';
     result.hidden = true;
     input.focus();
     return;
   }
-  history.replaceState(null, '', `/track?number=${encodeURIComponent(normalized)}`);
-  lookUp(normalized);
+  input.value = trackingCode;
+  history.replaceState(null, '', `/track?code=${encodeURIComponent(trackingCode)}`);
+  lookUp(trackingCode);
 }
 
 form.addEventListener('submit', (event) => {
@@ -136,13 +143,13 @@ function renderRecentOrders() {
       'p',
       { class: 'recent-orders' },
       'Recent orders on this device: ',
-      recent.map((number) =>
-        el('button', { type: 'button', class: 'chip chip--small', onclick: () => submit(number) }, number),
+      recent.map(({ orderNumber, trackingCode }) =>
+        el('button', { type: 'button', class: 'chip chip--small', onclick: () => submit(trackingCode) }, orderNumber),
       ),
     ),
   );
 }
 
 renderRecentOrders();
-const fromUrl = new URLSearchParams(window.location.search).get('number');
+const fromUrl = new URLSearchParams(window.location.search).get('code');
 if (fromUrl) submit(fromUrl);

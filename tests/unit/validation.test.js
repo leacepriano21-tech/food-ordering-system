@@ -5,6 +5,7 @@ import {
   validateCredentials,
   validateMenuItemInput,
   validateOrderInput,
+  validateStaffAccount,
   validateStatusUpdate,
 } from '../../src/lib/validation.js';
 
@@ -30,7 +31,22 @@ describe('validateOrderInput', () => {
       deliveryAddress: null,
       notes: 'less ice',
       items: [{ menuItemId: 1, quantity: 2 }],
+      expectedTotalCents: null,
+      idempotencyKey: null,
     });
+  });
+
+  test('accepts an optional expected total and idempotency key, and rejects malformed ones', () => {
+    const value = validateOrderInput(order({ expectedTotalCents: 31_000, idempotencyKey: 'a1b2c3d4e5f6a7b8' })).value;
+    assert.equal(value.expectedTotalCents, 31_000);
+    assert.equal(value.idempotencyKey, 'a1b2c3d4e5f6a7b8');
+
+    for (const expectedTotalCents of [-1, 1.5, '31000', true]) {
+      assert.ok(validateOrderInput(order({ expectedTotalCents })).errors.expectedTotalCents, String(expectedTotalCents));
+    }
+    for (const idempotencyKey of ['too-short', 'x'.repeat(65), 'has spaces in it ok', 42, {}]) {
+      assert.ok(validateOrderInput(order({ idempotencyKey })).errors.idempotencyKey, String(idempotencyKey));
+    }
   });
 
   test('requires a delivery address for delivery orders', () => {
@@ -155,5 +171,23 @@ describe('validateCredentials', () => {
     assert.equal(validateCredentials({ username: 'admin' }).ok, false);
     assert.equal(validateCredentials({ password: 'x' }).ok, false);
     assert.equal(validateCredentials(null).ok, false);
+  });
+});
+
+describe('validateStaffAccount', () => {
+  test('lower-cases the username and accepts an optional role', () => {
+    assert.deepEqual(validateStaffAccount({ username: ' Owner ', password: 'long enough', role: 'admin' }).value, {
+      username: 'owner',
+      password: 'long enough',
+      role: 'admin',
+    });
+    assert.equal(validateStaffAccount({ username: 'maria', password: 'long enough' }).ok, true);
+  });
+
+  test('rejects short passwords, odd usernames and unknown roles', () => {
+    assert.ok(validateStaffAccount({ username: 'maria', password: 'short' }).errors.password);
+    assert.ok(validateStaffAccount({ username: 'maria santos', password: 'long enough' }).errors.username);
+    assert.ok(validateStaffAccount({ username: '', password: 'long enough' }).errors.username);
+    assert.ok(validateStaffAccount({ username: 'maria', password: 'long enough', role: 'owner' }).errors.role);
   });
 });

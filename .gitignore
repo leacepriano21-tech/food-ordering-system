@@ -7,8 +7,10 @@ data/*.db-journal
 data/*.db-wal
 data/*.db-shm
 
-# Local environment settings
+# Local environment settings (any .env file except the documented example)
 .env
+.env.*
+!.env.example
 
 # OS / editor noise
 .DS_Store

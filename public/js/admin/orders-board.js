@@ -32,6 +32,7 @@ export function createOrdersBoard({ onUnauthorized }) {
   let timer = null;
   let loading = false;
   let refreshQueued = false;
+  let focusOrderAfterRender = null; // order number whose card should get focus after the next render
 
   function showError(message) {
     errorBox.textContent = message;
@@ -50,6 +51,8 @@ export function createOrdersBoard({ onUnauthorized }) {
   async function changeStatus(order, status, button) {
     if (status === 'cancelled' && !window.confirm(`Cancel order ${order.orderNumber}? This cannot be undone.`)) return;
 
+    // The clicked button disappears when the order moves to its next column, so keep focus on that order instead.
+    focusOrderAfterRender = order.orderNumber;
     button.disabled = true;
     try {
       await api.patch(`/api/admin/orders/${encodeURIComponent(order.orderNumber)}/status`, { status });
@@ -65,7 +68,8 @@ export function createOrdersBoard({ onUnauthorized }) {
   function renderCard(order) {
     return el(
       'article',
-      { class: `order-card order-card--${order.status}` },
+      // tabindex -1: not a tab stop, but focus can be moved here when the card has no buttons left
+      { class: `order-card order-card--${order.status}`, tabindex: '-1', dataset: { order: order.orderNumber } },
       el(
         'header',
         { class: 'order-card__header' },
@@ -77,7 +81,11 @@ export function createOrdersBoard({ onUnauthorized }) {
         'p',
         { class: 'order-card__customer' },
         el('span', {}, order.customerName),
-        el('a', { href: `tel:${order.contactNumber}` }, order.contactNumber),
+        el(
+          'a',
+          { href: `tel:${order.contactNumber}`, dataset: { focusKey: `${order.orderNumber}:tel` } },
+          order.contactNumber,
+        ),
       ),
       order.deliveryAddress && el('p', { class: 'order-card__address' }, order.deliveryAddress),
       el(
@@ -97,6 +105,7 @@ export function createOrdersBoard({ onUnauthorized }) {
               {
                 type: 'button',
                 class: `button button--small ${status === 'cancelled' ? 'button--danger-ghost' : 'button--primary'}`,
+                dataset: { focusKey: `${order.orderNumber}:${status}` },
                 onclick: (event) => changeStatus(order, status, event.currentTarget),
               },
               ACTION_LABELS[status],
@@ -106,7 +115,22 @@ export function createOrdersBoard({ onUnauthorized }) {
     );
   }
 
+  /**
+   * The board is rebuilt on every refresh. Remember which control had keyboard focus and put it back afterwards
+   * (or on the same order's card if that control is gone), so keyboard and screen reader users keep their place.
+   */
+  function restoreFocus(focusKey, orderNumber) {
+    const card = orderNumber && board.querySelector(`[data-order="${CSS.escape(orderNumber)}"]`);
+    const control = focusKey && board.querySelector(`[data-focus-key="${CSS.escape(focusKey)}"]`);
+    (control || card?.querySelector('button') || card)?.focus();
+  }
+
   function render(orders) {
+    const focused = board.contains(document.activeElement) ? document.activeElement : null;
+    const focusKey = focused?.dataset.focusKey ?? null;
+    const focusOrder = focusOrderAfterRender ?? focused?.closest('[data-order]')?.dataset.order ?? null;
+    focusOrderAfterRender = null;
+
     board.replaceChildren(
       ...COLUMNS.map(({ status, title }) => {
         const columnOrders = orders.filter((order) => order.status === status);
@@ -126,6 +150,7 @@ export function createOrdersBoard({ onUnauthorized }) {
         );
       }),
     );
+    if (focusKey || focusOrder) restoreFocus(focusKey, focusOrder);
   }
 
   async function refresh() {
@@ -167,5 +192,5 @@ export function createOrdersBoard({ onUnauthorized }) {
     if (!document.hidden && timer) refresh();
   });
 
-  return { start, stop, refresh };
+  return { start, stop };
 }

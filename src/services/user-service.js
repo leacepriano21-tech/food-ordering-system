@@ -19,3 +19,12 @@ export function insertUser(db, { username, passwordHash, role }) {
     .run(username, passwordHash, role);
   return Number(lastInsertRowid);
 }
+
+/** Sets a new password hash and role for an existing user (used by `npm run set-password`). */
+export function updateUser(db, id, { passwordHash, role }) {
+  db.prepare('UPDATE users SET password_hash = ?, role = ? WHERE id = ?').run(passwordHash, role, id);
+}
+
+export function countUsers(db) {
+  return db.prepare('SELECT COUNT(*) AS count FROM users').get().count;
+}

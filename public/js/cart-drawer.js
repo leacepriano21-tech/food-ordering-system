@@ -12,6 +12,12 @@ import { rememberOrder } from './lib/recent-orders.js';
 const DELIVERY_FEE_CENTS = 5000; // display only; the server applies the real fee
 const VIEW_TITLES = { cart: 'Your cart', checkout: 'Checkout', confirmation: 'Order placed' };
 
+/** A random key for one checkout. getRandomValues also works on plain-HTTP pages, unlike crypto.randomUUID(). */
+function newCheckoutKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /**
  * @param {object} options
  * @param {ReturnType<import('./cart-store.js').createCartStore>} options.cart
@@ -35,6 +41,12 @@ export function createCartDrawer({ cart, getMenuItem, onMenuOutdated }) {
   const placeOrderButton = byId('place-order-button');
 
   let currentView = 'cart';
+  // Sent with the order so that retrying after a network error cannot place the same order twice.
+  // A changed cart is a different order, so it gets a new key.
+  let checkoutKey = null;
+  cart.subscribe(() => {
+    checkoutKey = null;
+  });
 
   // ----- Opening, closing and switching views -----
 
@@ -152,11 +164,14 @@ export function createCartDrawer({ cart, getMenuItem, onMenuOutdated }) {
     return form.elements.namedItem('orderType').value;
   }
 
+  function deliveryFee() {
+    return selectedOrderType() === 'delivery' ? DELIVERY_FEE_CENTS : 0;
+  }
+
   function renderCheckoutTotals(summary) {
-    const deliveryFee = selectedOrderType() === 'delivery' ? DELIVERY_FEE_CENTS : 0;
     byId('checkout-subtotal').textContent = formatPeso(summary.subtotalCents);
-    byId('checkout-delivery-fee').textContent = formatPeso(deliveryFee);
-    byId('checkout-total').textContent = formatPeso(summary.subtotalCents + deliveryFee);
+    byId('checkout-delivery-fee').textContent = formatPeso(deliveryFee());
+    byId('checkout-total').textContent = formatPeso(summary.subtotalCents + deliveryFee());
   }
 
   function updateAddressField() {
@@ -210,13 +225,20 @@ export function createCartDrawer({ cart, getMenuItem, onMenuOutdated }) {
     }
 
     setBusy(placeOrderButton, true, 'Placing order…');
+    checkoutKey ??= newCheckoutKey();
     try {
-      // Only ids and quantities are sent. Prices are looked up again on the server.
-      const { order } = await api.post('/api/orders', { ...data, items: cart.getLines() });
+      // Only ids and quantities are sent. Prices are looked up again on the server, which rejects the order (409)
+      // if its total differs from the one shown here, e.g. because a price changed after the menu was loaded.
+      const { order } = await api.post('/api/orders', {
+        ...data,
+        items: cart.getLines(),
+        expectedTotalCents: cartSummary().subtotalCents + deliveryFee(),
+        idempotencyKey: checkoutKey,
+      });
       cart.clear();
       form.reset();
       updateAddressField();
-      rememberOrder(order.orderNumber);
+      rememberOrder(order);
       showConfirmation(order);
     } catch (error) {
       const unmatched = error.details?.fields ? showFieldErrors(form, error.details.fields) : [error.message];
@@ -231,9 +253,10 @@ export function createCartDrawer({ cart, getMenuItem, onMenuOutdated }) {
 
   function showConfirmation(order) {
     byId('confirmation-number').textContent = order.orderNumber;
+    byId('confirmation-code').textContent = order.trackingCode;
     byId('confirmation-total').textContent = formatPeso(order.totalCents);
     byId('confirmation-type').textContent = ORDER_TYPE_LABELS[order.orderType];
-    byId('confirmation-track-link').href = `/track?number=${encodeURIComponent(order.orderNumber)}`;
+    byId('confirmation-track-link').href = `/track?code=${encodeURIComponent(order.trackingCode)}`;
     showView('confirmation');
   }
 

@@ -15,8 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # node:sqlite needs Node 22.13+; "22" resolves to the latest 22.x release.
-        node: [22, 24]
+        # node:sqlite needs Node 22.13+ (or 23.4+). '22.13' is the oldest supported release; 22 and 24 are the latest.
+        node: ['22.13', 22, 24]
     steps:
       - uses: actions/checkout@v7
 

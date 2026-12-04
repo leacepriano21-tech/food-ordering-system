@@ -403,6 +403,11 @@
   letter-spacing: 0.04em;
 }
 
+.tracking-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  letter-spacing: 0.06em;
+}
+
 /* ----- Order tracking ----- */
 
 .page-title {

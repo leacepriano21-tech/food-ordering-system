@@ -9,10 +9,11 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
     "seed": "node --disable-warning=ExperimentalWarning src/db/reset.js",
+    "set-password": "node --disable-warning=ExperimentalWarning src/db/set-password.js",
     "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.js\""
   },
   "engines": {
-    "node": ">=22.13"
+    "node": "^22.13 || >=23.4"
   },
   "keywords": [
     "food-ordering",

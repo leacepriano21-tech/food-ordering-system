@@ -5,6 +5,7 @@
 import { api } from '../lib/api.js';
 import { byId } from '../lib/dom.js';
 import { clearFieldErrors, setBusy, showFieldErrors } from '../lib/forms.js';
+import { showToast } from '../lib/toast.js';
 import { createMenuManager } from './menu-manager.js';
 import { createOrdersBoard } from './orders-board.js';
 import { createSalesSummary } from './sales-summary.js';
@@ -116,11 +117,17 @@ loginForm.addEventListener('submit', async (event) => {
   }
 });
 
-byId('logout-button').addEventListener('click', async () => {
+byId('logout-button').addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  setBusy(button, true, 'Logging out…');
   try {
     await api.post('/api/auth/logout');
-  } finally {
     showLogin();
+  } catch (error) {
+    // The session cookie may still be set, so stay on the dashboard and say so instead of pretending it worked.
+    showToast(`Could not log out: ${error.message}`, { duration: 6000 });
+  } finally {
+    setBusy(button, false);
   }
 });
 
